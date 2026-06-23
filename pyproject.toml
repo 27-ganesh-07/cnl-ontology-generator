@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cnl-ontology-generator"
+version = "0.1.0"
+description = "Generate OWL/RDF ontologies and knowledge graphs from controlled natural language using dependency parsing."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ganesh Jatavath", email = "jatavathganesh@gmail.com" }]
+keywords = ["nlp", "ontology", "knowledge-graph", "owl", "rdf", "spacy", "information-extraction"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = [
+    "spacy>=3.7,<4",
+    "rdflib>=7,<8",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "pydantic>=2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "httpx>=0.27"]
+
+[project.urls]
+Homepage = "https://github.com/27-ganesh-07/cnl-ontology-generator"
+Repository = "https://github.com/27-ganesh-07/cnl-ontology-generator"
+
+[project.scripts]
+cnlonto = "cnlonto.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cnlonto"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
