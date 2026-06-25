@@ -5,6 +5,12 @@ rdflib>=7,<8
 fastapi>=0.110
 uvicorn[standard]>=0.27
 pydantic>=2
+owlrl>=7,<8          # OWL-RL reasoning / inference materialisation
+pyvis>=0.3           # interactive HTML knowledge-graph visualisation
+
+# Optional: LLM extraction backend (Claude). Not required for the rule-based
+# pipeline; the import is lazy and tests mock it.
+# anthropic>=0.40
 
 # Dev / test
 pytest>=7
