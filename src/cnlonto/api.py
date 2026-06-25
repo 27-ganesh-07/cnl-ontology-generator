@@ -102,6 +102,21 @@ def query(req: QueryRequest) -> dict:
     return {"kind": req.kind.value, "term": req.term, "result": dispatch[req.kind]()}
 
 
+@app.post("/reason")
+def reason(req: ExtractRequest) -> dict:
+    """Materialise OWL-RL inferences and report disjointness consistency."""
+    reasoner = _pipeline.run(req.text).reasoner
+    violations = reasoner.check_consistency()
+    return {
+        "consistent": not violations,
+        "inferred_triples": reasoner.inferred_count(),
+        "violations": [
+            {"kind": v.kind, "term": v.term, "disjoint_with": [v.disjoint_a, v.disjoint_b]}
+            for v in violations
+        ],
+    }
+
+
 @app.post("/sparql")
 def sparql(req: SparqlRequest) -> dict:
     q = _pipeline.run(req.text).query

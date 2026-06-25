@@ -25,7 +25,8 @@ ontology is human-readable, and tracks provenance (source sentence) via
 
 from __future__ import annotations
 
-from rdflib import Graph, Literal, Namespace, RDF, RDFS, OWL, URIRef
+from rdflib import BNode, Graph, Literal, Namespace, RDF, RDFS, OWL, URIRef
+from rdflib.collection import Collection
 from rdflib.namespace import XSD
 
 from .models import LITERAL_RELATIONS, RelationType, Triple
@@ -58,6 +59,8 @@ class OntologyBuilder:
             RelationType.INSTANTIATION: self._add_instantiation,
             RelationType.EQUIVALENCE: self._add_equivalence,
             RelationType.ATTRIBUTE: self._add_attribute,
+            RelationType.DISJOINT: self._add_disjoint,
+            RelationType.UNION: self._add_union,
         }.get(t.relation_type, self._add_object_property)
         handler(t)
 
@@ -115,11 +118,40 @@ class OntologyBuilder:
         prop = self._declare_property(t.predicate, OWL.DatatypeProperty)
         self.graph.add((subj, prop, Literal(t.object, datatype=XSD.string)))
 
+    def _add_disjoint(self, t: Triple) -> None:
+        a = self._declare_class(t.subject, t.subject_label)
+        b = self._declare_class(t.object, t.object_label)
+        self.graph.add((a, OWL.disjointWith, b))
+
+    def _add_union(self, t: Triple) -> None:
+        """``subject ⊑ (m1 ⊔ m2 ⊔ ...)`` where members are packed as ``a|b``."""
+        sub = self._declare_class(t.subject, t.subject_label)
+        members = [self._declare_class(name) for name in t.object.split("|") if name]
+        union_cls = BNode()
+        self.graph.add((union_cls, RDF.type, OWL.Class))
+        list_node = BNode()
+        Collection(self.graph, list_node, members)
+        self.graph.add((union_cls, OWL.unionOf, list_node))
+        self.graph.add((sub, RDFS.subClassOf, union_cls))
+
     def _add_object_property(self, t: Triple) -> None:
         subj = self._declare_class(t.subject, t.subject_label)
         obj = self._declare_class(t.object, t.object_label)
         prop = self._declare_property(t.predicate, OWL.ObjectProperty)
         self.graph.add((subj, prop, obj))
+        if t.cardinality is not None:
+            self._add_cardinality(subj, prop, obj, t.cardinality)
+
+    def _add_cardinality(self, subj: URIRef, prop: URIRef, obj: URIRef,
+                         n: int) -> None:
+        """``subj ⊑ (prop exactly n obj)`` as an OWL qualified cardinality."""
+        restriction = BNode()
+        self.graph.add((restriction, RDF.type, OWL.Restriction))
+        self.graph.add((restriction, OWL.onProperty, prop))
+        self.graph.add((restriction, OWL.qualifiedCardinality,
+                        Literal(n, datatype=XSD.nonNegativeInteger)))
+        self.graph.add((restriction, OWL.onClass, obj))
+        self.graph.add((subj, RDFS.subClassOf, restriction))
 
     def _term_uri(self, name: str, label: str) -> URIRef:
         """Return the existing URI for a term, declaring it as a class if new."""

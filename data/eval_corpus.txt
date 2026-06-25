@@ -10,3 +10,5 @@ A book contains chapters. A clock measures time. A guitar has six strings.
 A river flows into the sea. A mountain is very tall. A doctor treats patients.
 A whale is not a fish. Penguins cannot fly. A tomato is not a vegetable.
 A bird is an animal that lays eggs. A shark is a fish that lives in the ocean.
+A cheetah is faster than a lion. A library lends books to members.
+A bee makes honey and collects nectar. Most spiders have eight legs.

@@ -5,10 +5,16 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 Automatically construct **OWL/RDF ontologies and knowledge graphs from controlled
-natural language (CNL)** using syntactic dependency parsing. Point it at a set of
-declarative sentences and it returns a queryable, formally-typed ontology — classes,
-individuals, taxonomies, and 15+ kinds of semantic relations — exposed through a
-Python API, a CLI, and a REST service.
+natural language (CNL)**. Point it at a set of declarative sentences and it returns
+a queryable, formally-typed ontology — classes, individuals, taxonomies, and 15+
+kinds of semantic relations — that you can **reason over, check for consistency,
+and visualize**, exposed through a Python API, a CLI, and a REST service.
+
+Two interchangeable extraction backends behind one interface:
+
+- **`rules`** (default) — a high-precision spaCy dependency-pattern extractor.
+- **`llm`** — a Claude-backed extractor with structured outputs, for free-form
+  prose. Both are benchmarked head-to-head on the same gold set.
 
 > This is a clean, open-source reimplementation of the core idea from my
 > M.Tech. thesis at IIT Madras (*“Ontology Generation from Controlled Natural
@@ -90,11 +96,17 @@ faithful OWL construct:
 | *A cat lives in a house* | spatial (`located_in`, …) | `owl:ObjectProperty` |
 | *A wheel is made of rubber* | composition (`made_of`) | `owl:ObjectProperty` |
 | *A knife is used for cutting* | purpose (`used_for`) | `owl:ObjectProperty` |
+| *A whale is **not** a fish* | disjointness | `owl:disjointWith` |
+| *A pet is a dog **or** a cat* | union | `rdfs:subClassOf owl:unionOf` |
 
-Plus handling for **coordination** (*Dogs and cats are pets* → two triples),
-**compound nouns** (*sports car* → `sports_car`), **“kind of” redirection**
-(*a dog is a kind of animal* → `dog ⊑ animal`), and **relative clauses**
-(*an animal that lays eggs* resolves the relative pronoun to its antecedent).
+Plus handling for **negation** (*not* / *cannot* / *no X* — asserts disjointness
+or nothing, never the false positive), **coreference** (*A dog is an animal. **It**
+has a tail.* → `dog has_part tail`), **coordination** (`and` → multiple triples,
+`or` → a union class), **cardinality** (*four wheels* → an `owl:qualifiedCardinality`
+restriction), **object-side adjectives** (*a large carnivore* → `has_quality large`),
+**appositives** (*Rex, a poodle, is a dog*), **compound nouns** (*sports car* →
+`sports_car`), **“kind of” redirection**, and **relative clauses** (resolving the
+relative pronoun to its antecedent).
 
 ## Quickstart
 
@@ -122,6 +134,27 @@ print(onto.query.superclasses("poodle"))  # ['animal', 'dog']
 print(onto.serialize("turtle"))
 ```
 
+### Reasoning, consistency & visualization
+
+```python
+onto = Pipeline().run("A shark is a fish. A shark is a mammal. A fish is not a mammal.")
+
+r = onto.reasoner
+r.inferred_count()        # OWL-RL entailments materialised (e.g. transitive subClassOf)
+r.is_consistent           # False — shark can't be in two disjoint classes
+r.check_consistency()     # [class 'shark' is in both disjoint classes 'fish' and 'mammal']
+
+onto.visualize("graph.html")   # standalone interactive knowledge-graph (no CDN)
+```
+
+### LLM backend (Claude)
+
+```python
+# Same interface, Claude-backed extraction with structured outputs.
+# Requires: pip install anthropic  +  ANTHROPIC_API_KEY
+onto = Pipeline(backend="llm").run("Cheetahs, which are big cats, outrun most prey.")
+```
+
 ### CLI
 
 ```bash
@@ -133,6 +166,12 @@ cnlonto extract "A dog is an animal. A dog has a tail."
 
 # Query the ontology derived from a corpus
 cnlonto query data/sample_corpus.txt --kind superclasses --term poodle
+
+# Materialise inferences and check consistency
+cnlonto reason "A shark is a fish. A shark is a mammal. A fish is not a mammal."
+
+# Write an interactive HTML knowledge graph
+cnlonto visualize data/sample_corpus.txt --out animals.html
 
 # Serve the REST API
 cnlonto serve --port 8000
@@ -158,6 +197,7 @@ curl -s localhost:8000/query -H 'content-type: application/json' \
 | `POST /ontology` | text → serialised ontology (`turtle` / `xml` / `json-ld`) |
 | `POST /query` | superclasses / subclasses / instances / relations / terms |
 | `POST /sparql` | run an arbitrary SPARQL query against the generated graph |
+| `POST /reason` | materialise inferences + report disjointness consistency |
 | `GET /health` | liveness probe |
 
 ## Evaluation
@@ -172,31 +212,44 @@ its real failure mode).
 python eval/evaluate.py
 ```
 
-| Metric | Score |
-|--------|-------|
-| Precision | **91.7%** (33/36) |
-| Recall | **94.3%** (33/35) |
-| F1 | **93.0%** |
-| Distinct relation types | **16** |
+| Metric | v1 | v2 |
+|--------|----|----|
+| Precision | 91.7% | **97.6%** (40/41) |
+| Recall | 94.3% | **95.2%** (40/42) |
+| F1 | 93.0% | **96.4%** |
+| Distinct relation types | 16 | **18** |
 
-**Error analysis** (printed by the harness):
+**v2 closed the v1 error modes.** The three v1 false positives were negated
+sentences asserted as positive facts; v2 emits `owl:disjointWith` instead. The v1
+false negatives (object-side adjectives) are now captured. The remaining gaps are
+deliberately kept in the corpus to keep the metric honest:
 
-- *False positives* — all three are negated sentences (*“A whale is **not** a
-  fish”*) asserted as positive facts. Negation handling is the single biggest
-  precision lever.
-- *False negatives* — object-side adjectival attributes (*“a **large**
-  carnivore”* → `lion has_quality large`), which the current rules attach only
-  to subjects.
+- *False positive* — `cheetah has_quality fast` from *“faster than a lion”*
+  (comparatives are not modelled).
+- *False negatives* — `cheetah faster_than lion` and `library lend_to member`
+  (comparatives and ditransitive recipients).
 
-The evaluation doubles as a **CI regression gate**: the build fails if precision
-drops below 80%.
+The evaluation doubles as a **CI regression gate** (fails below 80% precision).
+
+### Rules vs LLM benchmark
+
+`python eval/benchmark.py` scores both backends on the same gold set (the LLM
+backend is skipped, not failed, when `ANTHROPIC_API_KEY` is unset):
+
+```
+backend      precision    recall        f1
+rules            97.6%     95.2%     96.4%
+llm                 …         …         …    (requires ANTHROPIC_API_KEY)
+```
 
 ## Project structure
 
 ```
-src/cnlonto/      core library (nlp, extractor, ontology, query, pipeline, api, cli)
-tests/            pytest suite (extractor, ontology, query/pipeline, API)
-eval/             precision/recall harness against the gold set
+src/cnlonto/      core library:
+                    nlp, extractor (rules), llm_extractor (Claude), ontology,
+                    query, reasoning, viz, pipeline, api, cli
+tests/            pytest suite (48 tests) across every module
+eval/             evaluate.py (precision/recall gate) + benchmark.py (rules vs LLM)
 data/             sample + evaluation corpora and the gold annotations
 examples/         runnable demo
 .github/          CI workflow
@@ -217,13 +270,20 @@ Dockerfile        containerised REST service
 
 ## Limitations & future work
 
-- **No negation / quantifier handling** — the largest source of false positives.
-- Rule-based extraction trades coverage of free-form prose for high precision on
-  CNL; a hybrid with a fine-tuned transformer (or an LLM extractor with the same
-  OWL schema as a constrained output) would extend it to open-domain text.
-- Coreference across sentences is not resolved.
-- Cardinality (*“four wheels”*) is detected but not yet emitted as OWL
-  cardinality restrictions.
+**Addressed in v2:** negation & quantifiers (now `owl:disjointWith`), `or`
+disjunction (`owl:unionOf`), sentence-level coreference, cardinality restrictions,
+object-side adjectives, appositives, OWL-RL reasoning + consistency checking, an
+LLM extraction backend, and an interactive graph visualization.
+
+**Remaining:**
+
+- **Comparatives** (*“faster than a lion”*) are flattened to a quality rather
+  than a `faster_than` relation — the main residual false positive.
+- **Ditransitive recipients** (*“lends books to members”*) drop the recipient.
+- Coreference is sentence-adjacent only (last-subject heuristic, no full
+  coref model).
+- The `llm` backend depends on an external API; the `rules` backend stays
+  fully local and deterministic.
 
 ## License
 
