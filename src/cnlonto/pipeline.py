@@ -29,6 +29,16 @@ class Ontology:
         return QueryEngine(self.builder.graph, str(self.builder.ns))
 
     @property
+    def reasoner(self):
+        from .reasoning import Reasoner
+        return Reasoner(self.builder.graph, str(self.builder.ns))
+
+    def visualize(self, path: str) -> str:
+        """Write a standalone interactive HTML graph; returns the path."""
+        from .viz import to_html
+        return to_html(self.builder.graph, path, str(self.builder.ns))
+
+    @property
     def stats(self) -> dict:
         s = dict(self.builder.stats)
         s["triples"] = len(self.triples)
@@ -46,10 +56,31 @@ class Ontology:
 
 
 class Pipeline:
-    """End-to-end CNL -> ontology pipeline."""
+    """End-to-end CNL -> ontology pipeline.
 
-    def __init__(self, model: str = "en_core_web_sm", base: str = DEFAULT_BASE) -> None:
-        self.extractor = TripleExtractor(model)
+    The extraction backend is pluggable:
+
+    * ``backend="rules"`` (default) uses the spaCy dependency-pattern extractor.
+    * ``backend="llm"`` uses the Claude-backed :class:`LLMExtractor` (requires
+      the ``anthropic`` package and ``ANTHROPIC_API_KEY``).
+
+    Both backends emit the same ``Triple`` shape and feed the same OWL builder,
+    so everything downstream (query, serialisation, evaluation) is identical.
+    """
+
+    def __init__(self, backend: str = "rules", *, nlp_model: str = "en_core_web_sm",
+                 llm_model: str = "claude-opus-4-8", base: str = DEFAULT_BASE,
+                 extractor=None) -> None:
+        if extractor is not None:
+            self.extractor = extractor
+        elif backend == "llm":
+            from .llm_extractor import LLMExtractor
+            self.extractor = LLMExtractor(model=llm_model)
+        elif backend == "rules":
+            self.extractor = TripleExtractor(nlp_model)
+        else:
+            raise ValueError(f"Unknown backend '{backend}' (use 'rules' or 'llm')")
+        self.backend = backend
         self.base = base
 
     def run(self, text: str) -> Ontology:

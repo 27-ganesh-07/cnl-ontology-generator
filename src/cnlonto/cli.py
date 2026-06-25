@@ -70,6 +70,30 @@ def _cmd_query(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_reason(args: argparse.Namespace) -> int:
+    onto = Pipeline().run(_read_text(args.source))
+    reasoner = onto.reasoner
+    violations = reasoner.check_consistency()
+    result = {
+        "consistent": not violations,
+        "inferred_triples": reasoner.inferred_count(),
+        "violations": [
+            {"kind": v.kind, "term": v.term,
+             "disjoint_with": [v.disjoint_a, v.disjoint_b]}
+            for v in violations
+        ],
+    }
+    print(json.dumps(result, indent=2))
+    return 0 if not violations else 1
+
+
+def _cmd_visualize(args: argparse.Namespace) -> int:
+    onto = Pipeline().run(_read_text(args.source))
+    out = onto.visualize(args.out)
+    print(f"Wrote interactive graph to {out}", file=sys.stderr)
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -104,6 +128,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_query.add_argument("--direct", action="store_true",
                          help="Only direct relations (no transitive closure)")
     p_query.set_defaults(func=_cmd_query)
+
+    p_reason = sub.add_parser("reason", help="Materialise inferences + check consistency")
+    p_reason.add_argument("source", help="Text, or a path to a .txt file")
+    p_reason.set_defaults(func=_cmd_reason)
+
+    p_viz = sub.add_parser("visualize", help="Write an interactive HTML graph")
+    p_viz.add_argument("source", help="Text, or a path to a .txt file")
+    p_viz.add_argument("--out", default="ontology.html", help="Output HTML path")
+    p_viz.set_defaults(func=_cmd_visualize)
 
     p_serve = sub.add_parser("serve", help="Run the REST API")
     p_serve.add_argument("--host", default="127.0.0.1")
