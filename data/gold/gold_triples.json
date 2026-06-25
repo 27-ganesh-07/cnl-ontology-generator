@@ -1,6 +1,6 @@
 {
   "corpus": "data/eval_corpus.txt",
-  "description": "Human-annotated ground-truth triples for the evaluation corpus. Authored by reading each sentence, independently of system output, so precision/recall are genuine measurements. Negated sentences ('A whale is not a fish') intentionally contribute NO positive triple, exposing the rule-based extractor's lack of negation handling as false positives. Object-side adjective facts ('a large carnivore' -> lion has_quality large) are included to expose recall gaps.",
+  "description": "Human-annotated ground-truth triples for the evaluation corpus, authored by reading each sentence independently of system output. Updated for v2: negated sentences now contribute owl:disjointWith facts (e.g. whale != fish) rather than nothing; object-side adjectives ('a large carnivore') are expected. Residual hard cases are kept in the corpus to keep the metric honest: comparatives ('faster than a lion' -> faster_than) and ditransitive recipients ('lends books to members' -> lend_to member) are NOT modelled by the rule-based extractor and remain as deliberate false negatives.",
   "triples": [
     ["dog", "is_a", "animal"],
     ["dog", "is_a", "pet"],
@@ -15,6 +15,7 @@
     ["teacher", "teach", "student"],
     ["sun", "has_quality", "hot"],
     ["piano", "is_a", "instrument"],
+    ["piano", "has_quality", "musical"],
     ["wheel", "has_quality", "round"],
     ["paris", "instance_of", "city"],
     ["heart", "pump", "blood"],
@@ -25,6 +26,7 @@
     ["rose", "is_a", "flower"],
     ["flower", "has_part", "petal"],
     ["bee", "collect", "nectar"],
+    ["bee", "make", "honey"],
     ["computer", "can_process", "datum"],
     ["bridge", "connect", "bank"],
     ["steel", "made_of", "iron"],
@@ -33,9 +35,14 @@
     ["river", "flow_into", "sea"],
     ["mountain", "has_quality", "tall"],
     ["doctor", "treat", "patient"],
+    ["whale", "disjoint_with", "fish"],
+    ["tomato", "disjoint_with", "vegetable"],
     ["bird", "is_a", "animal"],
     ["animal", "lay", "egg"],
     ["shark", "is_a", "fish"],
-    ["fish", "live_in", "ocean"]
+    ["fish", "live_in", "ocean"],
+    ["library", "lend", "book"],
+    ["cheetah", "faster_than", "lion"],
+    ["library", "lend_to", "member"]
   ]
 }

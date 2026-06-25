@@ -32,6 +32,8 @@ class RelationType(str, Enum):
     SPATIAL = "spatial"              # a cat lives in a house    -> owl:ObjectProperty (lives_in)
     COMPOSITION = "composition"      # a wheel is made of rubber -> owl:ObjectProperty (made_of)
     PURPOSE = "purpose"              # a knife is used for cutting -> owl:ObjectProperty (used_for)
+    DISJOINT = "disjoint"            # a whale is not a fish     -> owl:disjointWith
+    UNION = "union"                  # a pet is a dog or a cat   -> rdfs:subClassOf owl:unionOf
 
 
 # Relation types whose object is a literal/value rather than another concept.
@@ -65,6 +67,8 @@ class Triple:
         confidence: Heuristic confidence in ``[0, 1]``.
         sentence: The source sentence the triple was extracted from.
         subject_label / object_label: Human-readable surface forms.
+        cardinality: Optional integer count ("four wheels" -> 4), rendered as an
+            OWL cardinality restriction by the builder.
     """
 
     subject: str
@@ -75,13 +79,14 @@ class Triple:
     sentence: str = ""
     subject_label: str = ""
     object_label: str = ""
+    cardinality: Optional[int] = None
 
     def key(self) -> tuple[str, str, str]:
         """Identity used for de-duplication and evaluation matching."""
         return (self.subject, self.predicate, self.object)
 
     def as_dict(self) -> dict:
-        return {
+        d = {
             "subject": self.subject,
             "predicate": self.predicate,
             "object": self.object,
@@ -91,6 +96,9 @@ class Triple:
             "subject_label": self.subject_label or self.subject,
             "object_label": self.object_label or self.object,
         }
+        if self.cardinality is not None:
+            d["cardinality"] = self.cardinality
+        return d
 
     def __str__(self) -> str:  # pragma: no cover - cosmetic
         return f"({self.subject} -[{self.predicate}]-> {self.object})"
